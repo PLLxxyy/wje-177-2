@@ -75,6 +75,16 @@ function initDatabase() {
       FOREIGN KEY (user_id) REFERENCES users(id)
     );
 
+    CREATE TABLE IF NOT EXISTS follows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      follower_id INTEGER NOT NULL,
+      following_id INTEGER NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (follower_id) REFERENCES users(id),
+      FOREIGN KEY (following_id) REFERENCES users(id),
+      UNIQUE(follower_id, following_id)
+    );
+
     CREATE TABLE IF NOT EXISTS swap_completions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       swap_request_id INTEGER NOT NULL,

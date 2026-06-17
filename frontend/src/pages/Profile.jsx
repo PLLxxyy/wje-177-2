@@ -17,6 +17,8 @@ const Profile = () => {
   const [wishForm, setWishForm] = useState({ category: '', brand: '', size: '', keyword: '' })
   const [showReviewModal, setShowReviewModal] = useState(false)
   const [reviewData, setReviewData] = useState({ swapId: null, rating: 5, content: '' })
+  const [followingList, setFollowingList] = useState([])
+  const [followersList, setFollowersList] = useState([])
   const navigate = useNavigate()
   const { user, logout } = useAuthStore()
 
@@ -65,6 +67,34 @@ const Profile = () => {
     }
   }
 
+  const fetchFollowing = async () => {
+    try {
+      const res = await api.get('/api/follow/following')
+      setFollowingList(res.data)
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
+  const fetchFollowers = async () => {
+    try {
+      const res = await api.get('/api/follow/followers')
+      setFollowersList(res.data)
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
+  const handleFollowFromList = async (userId) => {
+    try {
+      const res = await api.post('/api/follow', { user_id: userId })
+      fetchFollowers()
+      fetchFollowing()
+    } catch (e) {
+      alert(e.response?.data?.error || '操作失败')
+    }
+  }
+
   useEffect(() => {
     if (!user) {
       navigate('/login')
@@ -75,6 +105,8 @@ const Profile = () => {
     fetchSentRequests()
     fetchSwapRecords()
     fetchWishlist()
+    if (activeTab === 'following') fetchFollowing()
+    if (activeTab === 'followers') fetchFollowers()
   }, [user, activeTab])
 
   const handleAccept = async (id) => {
@@ -219,6 +251,14 @@ const Profile = () => {
         <div style={{ flex: 1 }}>
           <h2 style={{ fontSize: '20px', marginBottom: '4px' }}>{user.nickname || user.username}</h2>
           <p style={{ color: '#999', fontSize: '14px' }}>@{user.username}</p>
+          <div style={{ display: 'flex', gap: '20px', marginTop: '8px' }}>
+            <Link to="/profile" onClick={() => setActiveTab('following')} style={{ color: '#666', fontSize: '13px', textDecoration: 'none' }}>
+              <strong>{followingList.length}</strong> 关注
+            </Link>
+            <Link to="/profile" onClick={() => setActiveTab('followers')} style={{ color: '#666', fontSize: '13px', textDecoration: 'none' }}>
+              <strong>{followersList.length}</strong> 粉丝
+            </Link>
+          </div>
           {user.role === 'admin' && (
             <span style={{
               display: 'inline-block',
@@ -259,7 +299,9 @@ const Profile = () => {
             { key: 'received', label: '收到的申请' },
             { key: 'sent', label: '发出的申请' },
             { key: 'records', label: '交换记录' },
-            { key: 'wishlist', label: '心愿单' }
+            { key: 'wishlist', label: '心愿单' },
+            { key: 'following', label: '关注' },
+            { key: 'followers', label: '粉丝' }
           ].map(tab => (
             <button
               key={tab.key}
@@ -762,6 +804,118 @@ const Profile = () => {
                       <p style={{ fontSize: '12px', color: '#999', marginTop: '12px' }}>
                         {new Date(item.created_at).toLocaleDateString()} 添加
                       </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'following' && (
+            <div>
+              <h3 style={{ fontSize: '16px', marginBottom: '20px' }}>我的关注</h3>
+              {followingList.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '60px 20px', color: '#999' }}>
+                  <p>还没有关注任何人</p>
+                  <p style={{ fontSize: '13px', marginTop: '8px' }}>关注卖家后，他们的新发布会出现在首页关注动态中</p>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                  {followingList.map(u => (
+                    <div key={u.id} style={{
+                      padding: '20px',
+                      border: '1px solid #f0f0f0',
+                      borderRadius: '12px',
+                      textAlign: 'center'
+                    }}>
+                      <Link to={`/user/${u.id}`} style={{ textDecoration: 'none' }}>
+                        <div style={{
+                          width: '56px',
+                          height: '56px',
+                          borderRadius: '50%',
+                          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: 'white',
+                          fontWeight: 'bold',
+                          fontSize: '22px',
+                          margin: '0 auto 10px'
+                        }}>
+                          {u.nickname?.[0] || u.username?.[0]}
+                        </div>
+                        <p style={{ fontWeight: 500, color: '#333', marginBottom: '4px' }}>{u.nickname || u.username}</p>
+                      </Link>
+                      <p style={{ fontSize: '12px', color: '#999', marginBottom: '10px' }}>@{u.username}</p>
+                      <button
+                        onClick={() => handleFollowFromList(u.id)}
+                        style={{
+                          padding: '4px 14px',
+                          background: '#f5f5f5',
+                          color: '#666',
+                          border: '1px solid #ddd',
+                          borderRadius: '16px',
+                          fontSize: '12px',
+                          cursor: 'pointer'
+                        }}
+                      >取消关注</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'followers' && (
+            <div>
+              <h3 style={{ fontSize: '16px', marginBottom: '20px' }}>我的粉丝</h3>
+              {followersList.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '60px 20px', color: '#999' }}>
+                  <p>还没有粉丝</p>
+                  <p style={{ fontSize: '13px', marginTop: '8px' }}>发布更多优质衣物来吸引关注吧</p>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+                  {followersList.map(u => (
+                    <div key={u.id} style={{
+                      padding: '20px',
+                      border: '1px solid #f0f0f0',
+                      borderRadius: '12px',
+                      textAlign: 'center'
+                    }}>
+                      <Link to={`/user/${u.id}`} style={{ textDecoration: 'none' }}>
+                        <div style={{
+                          width: '56px',
+                          height: '56px',
+                          borderRadius: '50%',
+                          background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          color: 'white',
+                          fontWeight: 'bold',
+                          fontSize: '22px',
+                          margin: '0 auto 10px'
+                        }}>
+                          {u.nickname?.[0] || u.username?.[0]}
+                        </div>
+                        <p style={{ fontWeight: 500, color: '#333', marginBottom: '4px' }}>{u.nickname || u.username}</p>
+                      </Link>
+                      <p style={{ fontSize: '12px', color: '#999', marginBottom: '10px' }}>@{u.username}</p>
+                      <button
+                        onClick={() => handleFollowFromList(u.id)}
+                        style={{
+                          padding: '4px 14px',
+                          background: u.is_followed ? '#f5f5f5' : '#667eea',
+                          color: u.is_followed ? '#666' : 'white',
+                          border: u.is_followed ? '1px solid #ddd' : 'none',
+                          borderRadius: '16px',
+                          fontSize: '12px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {u.is_followed ? '已关注' : '回关'}
+                      </button>
                     </div>
                   ))}
                 </div>

@@ -14,6 +14,7 @@ const Detail = () => {
   const [selectedClothes, setSelectedClothes] = useState(null)
   const [swapMessage, setSwapMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [isFollowed, setIsFollowed] = useState(false)
   const navigate = useNavigate()
   const { user } = useAuthStore()
 
@@ -38,10 +39,35 @@ const Detail = () => {
     }
   }
 
+  const fetchFollowStatus = async () => {
+    if (!user || !clothes) return
+    if (user.id === clothes.user_id) return
+    try {
+      const res = await api.get(`/api/follow/status/${clothes.user_id}`)
+      setIsFollowed(res.data.followed)
+    } catch (e) {
+      console.error(e)
+    }
+  }
+
+  const handleFollow = async () => {
+    if (!user) { navigate('/login'); return }
+    try {
+      const res = await api.post('/api/follow', { user_id: clothes.user_id })
+      setIsFollowed(res.data.followed)
+    } catch (e) {
+      alert(e.response?.data?.error || '操作失败')
+    }
+  }
+
   useEffect(() => {
     fetchDetail()
     fetchMyClothes()
   }, [id, user])
+
+  useEffect(() => {
+    if (clothes) fetchFollowStatus()
+  }, [clothes, user])
 
   const handleSwap = async () => {
     if (!selectedClothes) {
@@ -200,7 +226,7 @@ const Detail = () => {
             borderBottom: '1px solid #f0f0f0',
             marginBottom: '24px'
           }}>
-            <div style={{
+            <Link to={`/user/${clothes.user_id}`} style={{
               width: '48px',
               height: '48px',
               borderRadius: '50%',
@@ -210,16 +236,33 @@ const Detail = () => {
               justifyContent: 'center',
               color: 'white',
               fontWeight: 'bold',
-              fontSize: '18px'
+              fontSize: '18px',
+              textDecoration: 'none'
             }}>
               {clothes.seller_nickname?.[0] || '?'}
-            </div>
+            </Link>
             <div style={{ flex: 1 }}>
               <p style={{ fontWeight: 500, color: '#333' }}>{clothes.seller_nickname}</p>
               <p style={{ fontSize: '12px', color: '#999' }}>
                 {new Date(clothes.created_at).toLocaleDateString()} 发布
               </p>
             </div>
+            {user && user.id !== clothes.user_id && (
+              <button
+                onClick={handleFollow}
+                style={{
+                  padding: '6px 16px',
+                  background: isFollowed ? '#f5f5f5' : '#667eea',
+                  color: isFollowed ? '#666' : 'white',
+                  border: isFollowed ? '1px solid #ddd' : 'none',
+                  borderRadius: '20px',
+                  fontSize: '13px',
+                  cursor: 'pointer'
+                }}
+              >
+                {isFollowed ? '已关注' : '+ 关注'}
+              </button>
+            )}
           </div>
 
           {user && user.id !== clothes.user_id ? (

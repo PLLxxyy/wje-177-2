@@ -456,6 +456,100 @@ app.get('/api/admin/stats', adminMiddleware, (req, res) => {
   });
 });
 
+app.post('/api/follow', authMiddleware, (req, res) => {
+  const { user_id } = req.body;
+  if (!user_id) return res.status(400).json({ error: '请指定用户' });
+  if (user_id === req.user.id) return res.status(400).json({ error: '不能关注自己' });
+
+  const existing = db.prepare('SELECT * FROM follows WHERE follower_id = ? AND following_id = ?').get(req.user.id, user_id);
+  if (existing) {
+    db.prepare('DELETE FROM follows WHERE follower_id = ? AND following_id = ?').run(req.user.id, user_id);
+    res.json({ followed: false });
+  } else {
+    db.prepare('INSERT INTO follows (follower_id, following_id) VALUES (?, ?)').run(req.user.id, user_id);
+    res.json({ followed: true });
+  }
+});
+
+app.get('/api/follow/status/:userId', authMiddleware, (req, res) => {
+  const existing = db.prepare('SELECT * FROM follows WHERE follower_id = ? AND following_id = ?').get(req.user.id, req.params.userId);
+  res.json({ followed: !!existing });
+});
+
+app.get('/api/follow/following', authMiddleware, (req, res) => {
+  const users = db.prepare(`
+    SELECT u.id, u.username, u.nickname, u.avatar, u.bio, f.created_at as followed_at
+    FROM follows f LEFT JOIN users u ON f.following_id = u.id
+    WHERE f.follower_id = ?
+    ORDER BY f.created_at DESC
+  `).all(req.user.id);
+  res.json(users);
+});
+
+app.get('/api/follow/followers', authMiddleware, (req, res) => {
+  const users = db.prepare(`
+    SELECT u.id, u.username, u.nickname, u.avatar, u.bio, f.created_at as followed_at,
+      (SELECT COUNT(*) FROM follows WHERE follower_id = ? AND following_id = u.id) as is_followed
+    FROM follows f LEFT JOIN users u ON f.follower_id = u.id
+    WHERE f.following_id = ?
+    ORDER BY f.created_at DESC
+  `).all(req.user.id, req.user.id);
+  res.json(users);
+});
+
+app.get('/api/follow/feed', authMiddleware, (req, res) => {
+  const { page = 1, limit = 20 } = req.query;
+  const followingIds = db.prepare('SELECT following_id FROM follows WHERE follower_id = ?').all(req.user.id).map(f => f.following_id);
+
+  if (followingIds.length === 0) return res.json({ list: [], total: 0, page: 1, limit: parseInt(limit) });
+
+  const placeholders = followingIds.map(() => '?').join(',');
+  const clothes = db.prepare(`
+    SELECT c.*, u.nickname as seller_nickname, u.avatar as seller_avatar
+    FROM clothes c LEFT JOIN users u ON c.user_id = u.id
+    WHERE c.status = 'approved' AND c.user_id IN (${placeholders})
+    ORDER BY c.created_at DESC LIMIT ? OFFSET ?
+  `).all(...followingIds, parseInt(limit), (parseInt(page) - 1) * parseInt(limit));
+
+  const { total } = db.prepare(`
+    SELECT COUNT(*) as total FROM clothes WHERE status = 'approved' AND user_id IN (${placeholders})
+  `).get(...followingIds);
+
+  clothes.forEach(item => {
+    if (item.images) item.images = JSON.parse(item.images);
+  });
+
+  res.json({ list: clothes, total, page: parseInt(page), limit: parseInt(limit) });
+});
+
+app.get('/api/users/:id', (req, res) => {
+  const user = db.prepare('SELECT id, username, nickname, avatar, bio, role, created_at FROM users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: '用户不存在' });
+
+  const followingCount = db.prepare('SELECT COUNT(*) as count FROM follows WHERE follower_id = ?').get(req.params.id).count;
+  const followerCount = db.prepare('SELECT COUNT(*) as count FROM follows WHERE following_id = ?').get(req.params.id).count;
+  const clothesCount = db.prepare('SELECT COUNT(*) as count FROM clothes WHERE user_id = ? AND status = ?').get(req.params.id, 'approved').count;
+
+  res.json({ ...user, followingCount, followerCount, clothesCount });
+});
+
+app.get('/api/users/:id/clothes', (req, res) => {
+  const { page = 1, limit = 20 } = req.query;
+  const clothes = db.prepare(`
+    SELECT c.*, u.nickname as seller_nickname, u.avatar as seller_avatar
+    FROM clothes c LEFT JOIN users u ON c.user_id = u.id
+    WHERE c.user_id = ? AND c.status = 'approved'
+    ORDER BY c.created_at DESC LIMIT ? OFFSET ?
+  `).all(req.params.id, parseInt(limit), (parseInt(page) - 1) * parseInt(limit));
+
+  clothes.forEach(item => {
+    if (item.images) item.images = JSON.parse(item.images);
+  });
+
+  const { total } = db.prepare('SELECT COUNT(*) as total FROM clothes WHERE user_id = ? AND status = ?').get(req.params.id, 'approved');
+  res.json({ list: clothes, total, page: parseInt(page), limit: parseInt(limit) });
+});
+
 app.get('/api/categories', (req, res) => {
   res.json([
     { value: '上衣', label: '上衣' },

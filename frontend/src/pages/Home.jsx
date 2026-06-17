@@ -18,6 +18,11 @@ const Home = () => {
   const [hasMore, setHasMore] = useState(true)
   const [wishlistMatches, setWishlistMatches] = useState([])
   const [showMatches, setShowMatches] = useState(true)
+  const [activeTab, setActiveTab] = useState('discover')
+  const [feedClothes, setFeedClothes] = useState([])
+  const [feedLoading, setFeedLoading] = useState(false)
+  const [feedPage, setFeedPage] = useState(1)
+  const [feedHasMore, setFeedHasMore] = useState(true)
   const { user } = useAuthStore()
   const navigate = useNavigate()
   const loadMoreRef = useRef()
@@ -60,9 +65,35 @@ const Home = () => {
     }
   }
 
+  const fetchFeedClothes = async (reset = false) => {
+    if (feedLoading) return
+    setFeedLoading(true)
+    try {
+      const p = reset ? 1 : feedPage
+      const res = await api.get('/api/follow/feed', { params: { page: p, limit: 20 } })
+      if (reset) {
+        setFeedClothes(res.data.list)
+        setFeedPage(2)
+      } else {
+        setFeedClothes(prev => [...prev, ...res.data.list])
+        setFeedPage(prev => prev + 1)
+      }
+      setFeedHasMore(res.data.list.length === 20)
+    } catch (e) {
+      console.error(e)
+    }
+    setFeedLoading(false)
+  }
+
   useEffect(() => {
     fetchClothes(true)
   }, [category, size, brand, keyword])
+
+  useEffect(() => {
+    if (user && activeTab === 'follow') {
+      fetchFeedClothes(true)
+    }
+  }, [activeTab, user])
 
   useEffect(() => {
     if (user) {
@@ -73,15 +104,16 @@ const Home = () => {
   useEffect(() => {
     const observer = new IntersectionObserver(
       entries => {
-        if (entries[0].isIntersecting && hasMore && !loading) {
-          fetchClothes()
+        if (entries[0].isIntersecting && !loading) {
+          if (activeTab === 'discover' && hasMore) fetchClothes()
+          else if (activeTab === 'follow' && feedHasMore) fetchFeedClothes()
         }
       },
       { threshold: 0.1 }
     )
     if (loadMoreRef.current) observer.observe(loadMoreRef.current)
     return () => observer.disconnect()
-  }, [hasMore, loading, clothes])
+  }, [hasMore, loading, feedHasMore, feedLoading, clothes, feedClothes, activeTab])
 
   const handleSearch = (e) => {
     e.preventDefault()
@@ -236,111 +268,183 @@ const Home = () => {
         margin: '24px auto',
         padding: '0 24px'
       }}>
-        <div style={{
-          background: 'white',
-          borderRadius: '12px',
-          padding: '16px 20px',
-          marginBottom: '20px',
-          boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
-        }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px' }}>
-            <span style={{ color: '#666', fontSize: '14px', marginRight: '8px' }}>分类：</span>
-            {categories.map(cat => (
-              <button
-                key={cat}
-                onClick={() => { setCategory(cat); setPage(1) }}
-                style={{
-                  padding: '6px 16px',
-                  borderRadius: '20px',
-                  fontSize: '13px',
-                  background: category === cat ? '#667eea' : '#f5f5f5',
-                  color: category === cat ? 'white' : '#666',
-                  border: 'none'
-                }}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ color: '#666', fontSize: '14px' }}>尺码：</span>
-              <select
-                value={size}
-                onChange={(e) => { setSize(e.target.value); setPage(1) }}
-                style={{
-                  padding: '6px 12px',
-                  border: '1px solid #ddd',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  background: 'white'
-                }}
-              >
-                <option value="">全部</option>
-                {['XS', 'S', 'M', 'L', 'XL', 'XXL', '均码', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44'].map(s => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ color: '#666', fontSize: '14px' }}>品牌：</span>
-              <input
-                type="text"
-                value={brand}
-                onChange={(e) => { setBrand(e.target.value); setPage(1) }}
-                placeholder="输入品牌"
-                style={{
-                  padding: '6px 12px',
-                  border: '1px solid #ddd',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  width: '120px'
-                }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {clothes.length === 0 && !loading ? (
+        {user && (
           <div style={{
-            textAlign: 'center',
-            padding: '80px 20px',
-            color: '#999'
+            display: 'flex',
+            gap: '0',
+            marginBottom: '20px',
+            background: 'white',
+            borderRadius: '12px',
+            overflow: 'hidden',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
           }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>👕</div>
-            <p>暂无相关衣物</p>
-            {!user && (
-              <button
-                onClick={() => navigate('/login')}
-                style={{
-                  marginTop: '16px',
-                  padding: '10px 24px',
-                  background: '#667eea',
-                  color: 'white',
-                  borderRadius: '20px',
-                  fontSize: '14px'
-                }}
-              >
-                登录发布闲置
-              </button>
-            )}
-          </div>
-        ) : (
-          <div style={{
-            columnCount: 4,
-            columnGap: '16px'
-          }}>
-            {clothes.map(item => (
-              <ClothesCard key={item.id} item={item} />
-            ))}
+            <button
+              onClick={() => setActiveTab('discover')}
+              style={{
+                flex: 1,
+                padding: '14px',
+                background: activeTab === 'discover' ? '#667eea' : 'white',
+                color: activeTab === 'discover' ? 'white' : '#666',
+                border: 'none',
+                fontSize: '15px',
+                fontWeight: activeTab === 'discover' ? 500 : 'normal',
+                cursor: 'pointer'
+              }}
+            >发现</button>
+            <button
+              onClick={() => setActiveTab('follow')}
+              style={{
+                flex: 1,
+                padding: '14px',
+                background: activeTab === 'follow' ? '#667eea' : 'white',
+                color: activeTab === 'follow' ? 'white' : '#666',
+                border: 'none',
+                fontSize: '15px',
+                fontWeight: activeTab === 'follow' ? 500 : 'normal',
+                cursor: 'pointer'
+              }}
+            >关注动态</button>
           </div>
         )}
 
+        {activeTab === 'discover' && (
+          <div style={{
+            background: 'white',
+            borderRadius: '12px',
+            padding: '16px 20px',
+            marginBottom: '20px',
+            boxShadow: '0 2px 8px rgba(0,0,0,0.06)'
+          }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '12px' }}>
+              <span style={{ color: '#666', fontSize: '14px', marginRight: '8px' }}>分类：</span>
+              {categories.map(cat => (
+                <button
+                  key={cat}
+                  onClick={() => { setCategory(cat); setPage(1) }}
+                  style={{
+                    padding: '6px 16px',
+                    borderRadius: '20px',
+                    fontSize: '13px',
+                    background: category === cat ? '#667eea' : '#f5f5f5',
+                    color: category === cat ? 'white' : '#666',
+                    border: 'none'
+                  }}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ color: '#666', fontSize: '14px' }}>尺码：</span>
+                <select
+                  value={size}
+                  onChange={(e) => { setSize(e.target.value); setPage(1) }}
+                  style={{
+                    padding: '6px 12px',
+                    border: '1px solid #ddd',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    background: 'white'
+                  }}
+                >
+                  <option value="">全部</option>
+                  {['XS', 'S', 'M', 'L', 'XL', 'XXL', '均码', '26', '27', '28', '29', '30', '31', '32', '33', '34', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44'].map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ color: '#666', fontSize: '14px' }}>品牌：</span>
+                <input
+                  type="text"
+                  value={brand}
+                  onChange={(e) => { setBrand(e.target.value); setPage(1) }}
+                  placeholder="输入品牌"
+                  style={{
+                    padding: '6px 12px',
+                    border: '1px solid #ddd',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    width: '120px'
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'follow' && (
+          <div>
+            {feedClothes.length === 0 && !feedLoading ? (
+              <div style={{
+                textAlign: 'center',
+                padding: '80px 20px',
+                color: '#999'
+              }}>
+                <div style={{ fontSize: '48px', marginBottom: '16px' }}>👀</div>
+                <p>还没有关注动态</p>
+                <p style={{ fontSize: '13px', marginTop: '8px' }}>关注卖家后，他们的新发布会出现在这里</p>
+              </div>
+            ) : (
+              <div style={{
+                columnCount: 4,
+                columnGap: '16px'
+              }}>
+                {feedClothes.map(item => (
+                  <ClothesCard key={item.id} item={item} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'discover' && (
+          <>
+            {clothes.length === 0 && !loading ? (
+              <div style={{
+                textAlign: 'center',
+                padding: '80px 20px',
+                color: '#999'
+              }}>
+                <div style={{ fontSize: '48px', marginBottom: '16px' }}>👕</div>
+                <p>暂无相关衣物</p>
+                {!user && (
+                  <button
+                    onClick={() => navigate('/login')}
+                    style={{
+                      marginTop: '16px',
+                      padding: '10px 24px',
+                      background: '#667eea',
+                      color: 'white',
+                      borderRadius: '20px',
+                      fontSize: '14px'
+                    }}
+                  >
+                    登录发布闲置
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div style={{
+                columnCount: 4,
+                columnGap: '16px'
+              }}>
+                {clothes.map(item => (
+                  <ClothesCard key={item.id} item={item} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+
         <div ref={loadMoreRef} style={{ padding: '20px', textAlign: 'center' }}>
-          {loading && <p style={{ color: '#999' }}>加载中...</p>}
-          {!hasMore && clothes.length > 0 && <p style={{ color: '#ccc' }}>没有更多了</p>}
+          {(activeTab === 'discover' && loading) && <p style={{ color: '#999' }}>加载中...</p>}
+          {(activeTab === 'follow' && feedLoading) && <p style={{ color: '#999' }}>加载中...</p>}
+          {activeTab === 'discover' && !hasMore && clothes.length > 0 && <p style={{ color: '#ccc' }}>没有更多了</p>}
+          {activeTab === 'follow' && !feedHasMore && feedClothes.length > 0 && <p style={{ color: '#ccc' }}>没有更多了</p>}
         </div>
       </div>
     </div>

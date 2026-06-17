@@ -8,6 +8,7 @@ import Register from './pages/Register'
 import Publish from './pages/Publish'
 import Detail from './pages/Detail'
 import Profile from './pages/Profile'
+import UserProfile from './pages/UserProfile'
 import Admin from './pages/Admin'
 
 function App() {
@@ -28,6 +29,7 @@ function App() {
         <Route path="/publish" element={<Publish />} />
         <Route path="/clothes/:id" element={<Detail />} />
         <Route path="/profile" element={<Profile />} />
+        <Route path="/user/:id" element={<UserProfile />} />
         <Route path="/admin" element={<Admin />} />
       </Routes>
     </Layout>
